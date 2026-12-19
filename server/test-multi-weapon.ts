@@ -83,31 +83,31 @@ async function runMultiWeaponTests() {
     // Switch to Pistol
     roomA.send('switch_weapon', { weaponId: 'pistol' });
     await new Promise((r) => setTimeout(r, 150));
-    if (pA.currentWeapon !== 'pistol' || pA.ammo !== 12 || pA.reserveAmmo !== 48) {
-      throw new Error(`Expected pistol state (12/48), got ${pA.currentWeapon} (${pA.ammo}/${pA.reserveAmmo})`);
+    if (getPlayerA().currentWeapon !== 'pistol' || getPlayerA().ammo !== 12 || getPlayerA().reserveAmmo !== 48) {
+      throw new Error(`Expected pistol state (12/48), got ${getPlayerA().currentWeapon} (${getPlayerA().ammo}/${getPlayerA().reserveAmmo})`);
     }
 
     // Switch to Knife
     roomA.send('switch_weapon', { weaponId: 'knife' });
     await new Promise((r) => setTimeout(r, 150));
-    if (pA.currentWeapon !== 'knife' || pA.ammo !== 0 || pA.reserveAmmo !== 0) {
-      throw new Error(`Expected knife state (0/0), got ${pA.currentWeapon} (${pA.ammo}/${pA.reserveAmmo})`);
+    if (getPlayerA().currentWeapon !== 'knife' || getPlayerA().ammo !== 0 || getPlayerA().reserveAmmo !== 0) {
+      throw new Error(`Expected knife state (0/0), got ${getPlayerA().currentWeapon} (${getPlayerA().ammo}/${getPlayerA().reserveAmmo})`);
     }
 
     // Switch to Sniper
     roomA.send('switch_weapon', { weaponId: 'sniper' });
     await new Promise((r) => setTimeout(r, 150));
-    if (pA.currentWeapon !== 'sniper' || pA.ammo !== 5 || pA.reserveAmmo !== 20) {
-      throw new Error(`Expected sniper state (5/20), got ${pA.currentWeapon} (${pA.ammo}/${pA.reserveAmmo})`);
+    if (getPlayerA().currentWeapon !== 'sniper' || getPlayerA().ammo !== 5 || getPlayerA().reserveAmmo !== 20) {
+      throw new Error(`Expected sniper state (5/20), got ${getPlayerA().currentWeapon} (${getPlayerA().ammo}/${getPlayerA().reserveAmmo})`);
     }
 
-    // Switch back to Rifle
+    // Switch back to Rifle (fireMode should remain AUTO!)
     roomA.send('switch_weapon', { weaponId: 'rifle' });
     await new Promise((r) => setTimeout(r, 150));
-    if (pA.currentWeapon !== 'rifle' || pA.ammo !== 24 || pA.reserveAmmo !== 72) {
-      throw new Error(`Expected rifle state (24/72), got ${pA.currentWeapon} (${pA.ammo}/${pA.reserveAmmo})`);
+    if (getPlayerA().currentWeapon !== 'rifle' || getPlayerA().ammo !== 24 || getPlayerA().reserveAmmo !== 72 || getPlayerA().fireMode !== 'AUTO') {
+      throw new Error(`Expected rifle state (24/72, AUTO), got ${getPlayerA().currentWeapon} (${getPlayerA().ammo}/${getPlayerA().reserveAmmo}, ${getPlayerA().fireMode})`);
     }
-    console.log('[Scenario 2 PASSED]: Seamless weapon switching across all 4 weapon types verified.');
+    console.log('[Scenario 2 PASSED]: Seamless weapon switching across all 4 weapon types and fireMode preservation verified.');
 
     // =========================================================================
     // Scenario 3: Combat Knife Melee Validation (Range, Angle, Cooldown, Damage)
@@ -155,10 +155,10 @@ async function runMultiWeaponTests() {
       isMelee: true,
     });
     await new Promise((r) => setTimeout(r, 150));
-    if (pB.health !== 55) {
-      throw new Error(`Expected target HP=55 after 45 HP knife damage, got HP=${pB.health}`);
+    if (getPlayerB().health !== 55) {
+      throw new Error(`Expected target HP=55 after 45 HP knife damage, got HP=${getPlayerB().health}`);
     }
-    console.log(`In-range knife strike dealt exactly 45 damage (Target HP=${pB.health}).`);
+    console.log(`In-range knife strike dealt exactly 45 damage (Target HP=${getPlayerB().health}).`);
 
     // Sub-case 3C: Rapid knife slash during cooldown (< 650 ms)
     roomA.send('fire', {
@@ -174,8 +174,8 @@ async function runMultiWeaponTests() {
       isMelee: true,
     });
     await new Promise((r) => setTimeout(r, 100));
-    if (pB.health !== 55) {
-      throw new Error(`Expected cooldown rejection for rapid knife slash, got HP=${pB.health}`);
+    if (getPlayerB().health !== 55) {
+      throw new Error(`Expected cooldown rejection for rapid knife slash, got HP=${getPlayerB().health}`);
     }
     console.log('Rapid knife attack during 650ms cooldown correctly rejected.');
 
@@ -194,8 +194,8 @@ async function runMultiWeaponTests() {
       isMelee: true,
     });
     await new Promise((r) => setTimeout(r, 150));
-    if (pB.health !== 10) {
-      throw new Error(`Expected target HP=10 after second knife slash, got HP=${pB.health}`);
+    if (getPlayerB().health !== 10) {
+      throw new Error(`Expected target HP=10 after second knife slash, got HP=${getPlayerB().health}`);
     }
     console.log(`[Scenario 3 PASSED]: Melee knife range (2.0m), cooldown (650ms), and 45 HP damage verified.`);
 
@@ -221,13 +221,13 @@ async function runMultiWeaponTests() {
       isMelee: false,
     });
     await new Promise((r) => setTimeout(r, 150));
-    if (pB.health !== 75) {
-      throw new Error(`Expected HP=75 after 25 HP pistol body shot, got HP=${pB.health}`);
+    if (getPlayerB().health !== 75) {
+      throw new Error(`Expected HP=75 after 25 HP pistol body shot, got HP=${getPlayerB().health}`);
     }
-    if (pA.ammo !== 11) {
-      throw new Error(`Expected pistol ammo 11, got ${pA.ammo}`);
+    if (getPlayerA().ammo !== 11) {
+      throw new Error(`Expected pistol ammo 11, got ${getPlayerA().ammo}`);
     }
-    console.log(`Pistol body shot dealt 25 damage (Target HP=${pB.health}, Ammo=${pA.ammo}/48).`);
+    console.log(`Pistol body shot dealt 25 damage (Target HP=${getPlayerB().health}, Ammo=${getPlayerA().ammo}/48).`);
 
     // Rapid rate limit check (300 RPM = 200 ms interval)
     roomA.send('fire', {
@@ -243,8 +243,8 @@ async function runMultiWeaponTests() {
       isMelee: false,
     });
     await new Promise((r) => setTimeout(r, 50));
-    if (pB.health !== 75) {
-      throw new Error(`Expected rapid shot to be rejected by 300 RPM rate limit, got HP=${pB.health}`);
+    if (getPlayerB().health !== 75) {
+      throw new Error(`Expected rapid shot to be rejected by 300 RPM rate limit, got HP=${getPlayerB().health}`);
     }
     console.log('Pistol 300 RPM (200ms) rate limiter correctly enforced.');
 
@@ -263,8 +263,8 @@ async function runMultiWeaponTests() {
       isMelee: false,
     });
     await new Promise((r) => setTimeout(r, 150));
-    if (pB.health !== 25) {
-      throw new Error(`Expected HP=25 after 50 HP pistol headshot, got HP=${pB.health}`);
+    if (getPlayerB().health !== 25) {
+      throw new Error(`Expected HP=25 after 50 HP pistol headshot, got HP=${getPlayerB().health}`);
     }
     console.log(`[Scenario 4 PASSED]: Pistol semi-auto 25 body / 50 headshot damage and 300 RPM limits verified.`);
 
@@ -293,14 +293,14 @@ async function runMultiWeaponTests() {
       isMelee: false,
     });
     await new Promise((r) => setTimeout(r, 150));
-    if (pB.health !== 10) {
-      throw new Error(`Expected target HP=10 after 90 HP sniper body shot, got HP=${pB.health}`);
+    if (getPlayerB().health !== 10) {
+      throw new Error(`Expected target HP=10 after 90 HP sniper body shot, got HP=${getPlayerB().health}`);
     }
-    console.log(`Sniper body shot delivered 90 damage (Target HP=${pB.health}, Ammo=${pA.ammo}/20).`);
+    console.log(`Sniper body shot delivered 90 damage (Target HP=${getPlayerB().health}, Ammo=${getPlayerA().ammo}/20).`);
 
     // Reset Player B to full 100 HP to test 1-shot lethal headshot (180 damage)
-    pB.health = 100;
-    pB.isAlive = true;
+    getPlayerB().health = 100;
+    getPlayerB().isAlive = true;
 
     // Rate limit check: 45 RPM (1333 ms interval). Immediate fire must be rejected!
     roomA.send('fire', {
@@ -316,8 +316,8 @@ async function runMultiWeaponTests() {
       isMelee: false,
     });
     await new Promise((r) => setTimeout(r, 100));
-    if (pB.health !== 100) {
-      throw new Error(`Expected sniper shot during 1333ms cooldown to be rejected, got HP=${pB.health}`);
+    if (getPlayerB().health !== 100) {
+      throw new Error(`Expected sniper shot during 1333ms cooldown to be rejected, got HP=${getPlayerB().health}`);
     }
     console.log('Sniper 45 RPM (1333ms) heavy chambering cooldown correctly enforced.');
 
@@ -325,8 +325,8 @@ async function runMultiWeaponTests() {
     await new Promise((r) => setTimeout(r, 1350));
 
     // High-power headshot: 180 HP damage -> 1-shot lethal elimination!
-    const killerScoreBefore = pA.score;
-    const killerKillsBefore = pA.kills;
+    const killerScoreBefore = getPlayerA().score;
+    const killerKillsBefore = getPlayerA().kills;
     roomA.send('fire', {
       shotId: 'shot_sniper_lethal_headshot',
       originX: 5,
@@ -341,24 +341,24 @@ async function runMultiWeaponTests() {
     });
     await new Promise((r) => setTimeout(r, 200));
 
-    if (pB.isAlive || pB.health !== 0) {
-      throw new Error(`Expected Player B eliminated (isAlive=false, HP=0) by sniper headshot, got HP=${pB.health}, isAlive=${pB.isAlive}`);
+    if (getPlayerB().isAlive || getPlayerB().health !== 0) {
+      throw new Error(`Expected Player B eliminated (isAlive=false, HP=0) by sniper headshot, got HP=${getPlayerB().health}, isAlive=${getPlayerB().isAlive}`);
     }
-    if (pA.kills !== killerKillsBefore + 1) {
-      throw new Error(`Expected killer kills to increase by 1, got ${pA.kills}`);
+    if (getPlayerA().kills !== killerKillsBefore + 1) {
+      throw new Error(`Expected killer kills to increase by 1, got ${getPlayerA().kills}`);
     }
-    if (pA.score !== killerScoreBefore + 100) {
-      throw new Error(`Expected killer score to increase by 100, got ${pA.score}`);
+    if (getPlayerA().score !== killerScoreBefore + 100) {
+      throw new Error(`Expected killer score to increase by 100, got ${getPlayerA().score}`);
     }
-    console.log(`[Scenario 5 PASSED]: Sniper 1-shot lethal headshot (180 DMG) elimination verified. Killer kills=${pA.kills}, score=${pA.score}.`);
+    console.log(`[Scenario 5 PASSED]: Sniper 1-shot lethal headshot (180 DMG) elimination verified. Killer kills=${getPlayerA().kills}, score=${getPlayerA().score}.`);
 
     // =========================================================================
     // Scenario 6: Per-Weapon Reload & Reserve Ammunition Deduction
     // =========================================================================
     console.log('\n--- Scenario 6: Per-Weapon Reload & Reserve Ammunition ---');
     // Currently sniper ammo was 5 - 2 = 3, reserve = 20
-    const ammoBeforeReload = pA.ammo;
-    const reserveBeforeReload = pA.reserveAmmo;
+    const ammoBeforeReload = getPlayerA().ammo;
+    const reserveBeforeReload = getPlayerA().reserveAmmo;
     console.log(`Sniper ammo before reload: ${ammoBeforeReload} / ${reserveBeforeReload}`);
 
     // Trigger reload
@@ -366,14 +366,14 @@ async function runMultiWeaponTests() {
     // Wait for sniper reload duration (2500 ms) + small margin
     await new Promise((r) => setTimeout(r, 2600));
 
-    if (pA.ammo !== 5) {
-      throw new Error(`Expected sniper magazine filled to 5, got ${pA.ammo}`);
+    if (getPlayerA().ammo !== 5) {
+      throw new Error(`Expected sniper magazine filled to 5, got ${getPlayerA().ammo}`);
     }
     const expectedReserve = reserveBeforeReload - (5 - ammoBeforeReload);
-    if (pA.reserveAmmo !== expectedReserve) {
-      throw new Error(`Expected sniper reserve ${expectedReserve}, got ${pA.reserveAmmo}`);
+    if (getPlayerA().reserveAmmo !== expectedReserve) {
+      throw new Error(`Expected sniper reserve ${expectedReserve}, got ${getPlayerA().reserveAmmo}`);
     }
-    console.log(`[Scenario 6 PASSED]: Reload complete. Magazine restored to ${pA.ammo}, reserve deducted to ${pA.reserveAmmo}.`);
+    console.log(`[Scenario 6 PASSED]: Reload complete. Magazine restored to ${getPlayerA().ammo}, reserve deducted to ${getPlayerA().reserveAmmo}.`);
 
     console.log('\n=======================================================');
     console.log('ALL MULTI-WEAPON COMBAT SUITE SCENARIOS PASSED WITH 100% SUCCESS!');

@@ -43,6 +43,7 @@ export class PlayerState extends Schema {
   lastDamageTime: number = 0;
   isReloadingInternal: boolean = false;
   reloadExpiryTime: number = 0;
+  rifleFireMode: 'SINGLE' | 'AUTO' = 'AUTO';
 
   // Per-weapon loaded ammo & reserve tracking
   weaponAmmo: Record<string, { ammo: number; reserveAmmo: number }> = {

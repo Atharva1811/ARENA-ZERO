@@ -46,7 +46,7 @@ export const App: React.FC = () => {
   const [stamina, setStamina] = useState<number>(GAME_CONSTANTS.MAX_STAMINA);
   const [maxStamina] = useState<number>(GAME_CONSTANTS.MAX_STAMINA);
   const [ammo, setAmmo] = useState<number>(GAME_CONSTANTS.MAGAZINE_SIZE);
-  const [maxAmmo] = useState<number>(GAME_CONSTANTS.MAGAZINE_SIZE);
+  const [maxAmmo, setMaxAmmo] = useState<number>(GAME_CONSTANTS.MAGAZINE_SIZE);
   const [reserveAmmo, setReserveAmmo] = useState<number>(GAME_CONSTANTS.MAX_RESERVE_AMMO);
   const [fireMode, setFireMode] = useState<'SINGLE' | 'AUTO'>('AUTO');
   const [currentWeapon, setCurrentWeapon] = useState<WeaponId>('rifle');
@@ -55,6 +55,8 @@ export const App: React.FC = () => {
   const [matchTime, setMatchTime] = useState<number>(600);
   const [killFeed, setKillFeed] = useState<KillFeedItem[]>([]);
   const killFeedTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const hitmarkerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const damageVignetteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [players, setPlayers] = useState<PlayerScoreEntry[]>([]);
 
   // Feedback animations
@@ -67,18 +69,33 @@ export const App: React.FC = () => {
   const [sensitivity, setSensitivity] = useState<number>(0.0022);
   const [invertY, setInvertY] = useState<boolean>(false);
 
-  // Clear all pending kill feed expiration timers on unmount
+  // Clear all pending UI timers on unmount
   useEffect(() => {
     const timers = killFeedTimersRef.current;
     return () => {
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
+      if (hitmarkerTimerRef.current) clearTimeout(hitmarkerTimerRef.current);
+      if (damageVignetteTimerRef.current) clearTimeout(damageVignetteTimerRef.current);
     };
   }, []);
+
+  // Keep engine pause flag in sync with ESC menu state
+  useEffect(() => {
+    engineRef.current?.setPaused(isPaused);
+  }, [isPaused]);
 
   const handleLeaveMatch = useCallback(() => {
     killFeedTimersRef.current.forEach((timer) => clearTimeout(timer));
     killFeedTimersRef.current.clear();
+    if (hitmarkerTimerRef.current) {
+      clearTimeout(hitmarkerTimerRef.current);
+      hitmarkerTimerRef.current = null;
+    }
+    if (damageVignetteTimerRef.current) {
+      clearTimeout(damageVignetteTimerRef.current);
+      damageVignetteTimerRef.current = null;
+    }
     setKillFeed([]);
     setRoomCode(undefined); // Authoritatively clear private room code upon match leave
     if (engineRef.current) {
@@ -93,7 +110,13 @@ export const App: React.FC = () => {
     setMatchWinner(null);
     setIsScoreboardOpen(false);
     setPlayers([]);
+    setHealth(GAME_CONSTANTS.MAX_HEALTH);
     setStamina(GAME_CONSTANTS.MAX_STAMINA);
+    setCurrentWeapon('rifle');
+    setIsScoped(false);
+    setIsReloading(false);
+    setAmmo(GAME_CONSTANTS.MAGAZINE_SIZE);
+    setMaxAmmo(GAME_CONSTANTS.MAGAZINE_SIZE);
     setReserveAmmo(GAME_CONSTANTS.MAX_RESERVE_AMMO);
     setFireMode('AUTO');
   }, []);
@@ -173,10 +196,13 @@ export const App: React.FC = () => {
     const engine = new ArenaEngine(containerRef.current, colyseus, {
       onAmmoChange: (currAmmo, maxA) => {
         setAmmo(currAmmo);
-        setIsReloading(currAmmo === maxA ? false : engineRef.current?.isReloading ?? false);
+        setMaxAmmo(maxA);
       },
       onReserveAmmoChange: (currReserve) => {
         setReserveAmmo(currReserve);
+      },
+      onReloadChange: (reloading) => {
+        setIsReloading(reloading);
       },
       onHealthChange: (currHp) => {
         setHealth(currHp);
@@ -196,11 +222,13 @@ export const App: React.FC = () => {
       onCrosshairHit: (headshot) => {
         setIsHeadshotHit(headshot);
         setShowHitmarker(true);
-        setTimeout(() => setShowHitmarker(false), 120);
+        if (hitmarkerTimerRef.current) clearTimeout(hitmarkerTimerRef.current);
+        hitmarkerTimerRef.current = setTimeout(() => setShowHitmarker(false), 120);
       },
       onDamageReceived: () => {
         setShowDamageVignette(true);
-        setTimeout(() => setShowDamageVignette(false), 240);
+        if (damageVignetteTimerRef.current) clearTimeout(damageVignetteTimerRef.current);
+        damageVignetteTimerRef.current = setTimeout(() => setShowDamageVignette(false), 240);
       },
       onKillFeed: (item) => {
         // Prevent duplicate messages

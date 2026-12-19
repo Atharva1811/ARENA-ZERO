@@ -223,6 +223,9 @@ export class ArenaRoom extends Room<ArenaState> {
         } else {
           player.fireMode = player.fireMode === 'AUTO' ? 'SINGLE' : 'AUTO';
         }
+        if (player.currentWeapon === 'rifle') {
+          player.rifleFireMode = player.fireMode as 'SINGLE' | 'AUTO';
+        }
       } catch (err: any) {
         console.error(`[ArenaRoom] Error in toggle_fire_mode (client: ${client.sessionId}):`, err);
       }
@@ -237,10 +240,13 @@ export class ArenaRoom extends Room<ArenaState> {
         if (!WEAPON_CONFIGS[targetWeapon]) return;
         if (player.currentWeapon === targetWeapon) return;
 
-        // Save current weapon's ammunition state
+        // Save current weapon's ammunition & fire mode state
         if (player.currentWeapon && player.weaponAmmo && player.weaponAmmo[player.currentWeapon]) {
           player.weaponAmmo[player.currentWeapon].ammo = player.ammo;
           player.weaponAmmo[player.currentWeapon].reserveAmmo = player.reserveAmmo;
+        }
+        if (player.currentWeapon === 'rifle' && (player.fireMode === 'SINGLE' || player.fireMode === 'AUTO')) {
+          player.rifleFireMode = player.fireMode;
         }
 
         // Cancel any active reload operation safely
@@ -264,7 +270,8 @@ export class ArenaRoom extends Room<ArenaState> {
           player.reserveAmmo = savedAmmo.reserveAmmo;
 
           if (targetWeapon === 'rifle') {
-            // Preserve rifle's fireMode (SINGLE or AUTO)
+            // Restore rifle's saved fireMode (SINGLE or AUTO)
+            player.fireMode = player.rifleFireMode || 'AUTO';
           } else {
             // Pistol and Sniper are semi-automatic (SINGLE)
             player.fireMode = 'SINGLE';
@@ -623,11 +630,13 @@ export class ArenaRoom extends Room<ArenaState> {
         const dist = Math.hypot(target.x - shooter.x, target.z - shooter.z);
         if (dist > meleeRange || dist > bestDist) return;
 
-        // Angle check: forward dot product
-        const toTargetX = (target.x - shooter.x) / (dist || 1);
-        const toTargetZ = (target.z - shooter.z) / (dist || 1);
-        const dot = toTargetX * nx + toTargetZ * nz;
-        if (dot < (weaponConfig.meleeAngleDot ?? 0.4)) return;
+        // Angle check: forward dot product (allow hit when players directly overlap)
+        if (dist > 0.01) {
+          const toTargetX = (target.x - shooter.x) / dist;
+          const toTargetZ = (target.z - shooter.z) / dist;
+          const dot = toTargetX * nx + toTargetZ * nz;
+          if (dot < (weaponConfig.meleeAngleDot ?? 0.4)) return;
+        }
 
         // Check line of sight
         const blockedBy = getLineOfSightObstacle(
@@ -985,6 +994,7 @@ export class ArenaRoom extends Room<ArenaState> {
     player.stamina = GAME_CONSTANTS.MAX_STAMINA;
     player.maxStamina = GAME_CONSTANTS.MAX_STAMINA;
     player.fireMode = 'AUTO';
+    player.rifleFireMode = 'AUTO';
     player.isSprinting = false;
     player.isAlive = true;
     player.isReloading = false;

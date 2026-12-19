@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Crosshair, Shield, Clock, Copy, Check, Skull, Zap } from 'lucide-react';
 import type { KillFeedItem, WeaponId } from '../../shared/types';
+import { WEAPON_CONFIGS } from '../../shared/constants';
 
 interface FPSHUDProps {
   health: number;
@@ -72,12 +73,10 @@ export const FPSHUD: React.FC<FPSHUDProps> = ({
   const healthPct = Math.max(0, Math.min(100, (health / maxHealth) * 100));
   const staminaPct = Math.max(0, Math.min(100, (stamina / maxStamina) * 100));
 
-  const weaponDisplayName: Record<WeaponId, string> = {
-    knife: 'COMBAT KNIFE K-1',
-    pistol: 'TITAN-9 PISTOL',
-    rifle: 'PULSE RIFLE Z-1',
-    sniper: 'VORTEX-50 SNIPER',
-  };
+  const weaponConfig = WEAPON_CONFIGS[currentWeapon] || WEAPON_CONFIGS.rifle;
+  const activeWeaponName = weaponConfig.name.toUpperCase();
+  const displayCellCount = Math.min(12, Math.max(0, maxAmmo));
+  const chargedCellCount = maxAmmo > 0 ? Math.ceil((ammo / maxAmmo) * displayCellCount) : 0;
 
   const WEAPON_SLOTS: { id: WeaponId; key: string; label: string }[] = [
     { id: 'knife', key: '1', label: 'KNIFE' },
@@ -269,7 +268,7 @@ export const FPSHUD: React.FC<FPSHUDProps> = ({
         {/* Ammunition Counter (Bottom Right) */}
         <div className="hud-ammo-card">
           <div className="ammo-header">
-            <span className="ammo-weapon-name">{weaponDisplayName[currentWeapon]}</span>
+            <span className="ammo-weapon-name">{activeWeaponName}</span>
             <div className="ammo-header-right">
               {currentWeapon === 'rifle' && onToggleFireMode ? (
                 <button
@@ -308,10 +307,10 @@ export const FPSHUD: React.FC<FPSHUDProps> = ({
 
                 {/* Visual bullet cell indicators */}
                 <div className="ammo-cartridge-cells">
-                  {Array.from({ length: maxAmmo }).map((_, i) => (
+                  {Array.from({ length: displayCellCount }).map((_, i) => (
                     <span
                       key={i}
-                      className={`ammo-cell ${i < ammo ? 'charged' : 'depleted'}`}
+                      className={`ammo-cell ${i < chargedCellCount ? 'charged' : 'depleted'}`}
                     />
                   ))}
                 </div>

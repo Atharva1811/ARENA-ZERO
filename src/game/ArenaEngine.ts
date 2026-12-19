@@ -24,6 +24,7 @@ export interface PlayerScoreEntry {
 export interface EngineCallbacks {
   onAmmoChange?: (ammo: number, maxAmmo: number) => void;
   onReserveAmmoChange?: (reserveAmmo: number) => void;
+  onReloadChange?: (isReloading: boolean) => void;
   onHealthChange?: (health: number, maxHealth: number) => void;
   onStaminaChange?: (stamina: number, maxStamina: number) => void;
   onFireModeChange?: (fireMode: 'SINGLE' | 'AUTO') => void;
@@ -58,6 +59,7 @@ export class ArenaEngine {
 
   // Local state
   public isAlive: boolean = true;
+  public isPaused: boolean = false;
   public isReloading: boolean = false;
   public currentWeapon: WeaponId = 'rifle';
   public isAiming: boolean = false;
@@ -69,11 +71,12 @@ export class ArenaEngine {
   public fireMode: 'SINGLE' | 'AUTO' = 'AUTO';
 
   private weaponAmmoMap: Record<WeaponId, { ammo: number; reserveAmmo: number }> = {
-    knife: { ammo: 1, reserveAmmo: 0 },
-    pistol: { ammo: 12, reserveAmmo: 48 },
-    rifle: { ammo: 24, reserveAmmo: 72 },
-    sniper: { ammo: 5, reserveAmmo: 20 },
+    knife: { ammo: 0, reserveAmmo: 0 },
+    pistol: { ammo: WEAPON_CONFIGS.pistol.magazineSize, reserveAmmo: WEAPON_CONFIGS.pistol.maxReserveAmmo },
+    rifle: { ammo: WEAPON_CONFIGS.rifle.magazineSize, reserveAmmo: WEAPON_CONFIGS.rifle.maxReserveAmmo },
+    sniper: { ammo: WEAPON_CONFIGS.sniper.magazineSize, reserveAmmo: WEAPON_CONFIGS.sniper.maxReserveAmmo },
   };
+  private pendingWeaponSwitch: { weaponId: WeaponId; timestamp: number } | null = null;
   private reloadTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private isTriggerHeld: boolean = false;
   private autoFireIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -331,11 +334,12 @@ export class ArenaEngine {
       this.health = this.maxHealth;
 
       this.weaponAmmoMap = {
-        knife: { ammo: 1, reserveAmmo: 0 },
-        pistol: { ammo: 12, reserveAmmo: 48 },
-        rifle: { ammo: 24, reserveAmmo: 72 },
-        sniper: { ammo: 5, reserveAmmo: 20 },
+        knife: { ammo: 0, reserveAmmo: 0 },
+        pistol: { ammo: WEAPON_CONFIGS.pistol.magazineSize, reserveAmmo: WEAPON_CONFIGS.pistol.maxReserveAmmo },
+        rifle: { ammo: WEAPON_CONFIGS.rifle.magazineSize, reserveAmmo: WEAPON_CONFIGS.rifle.maxReserveAmmo },
+        sniper: { ammo: WEAPON_CONFIGS.sniper.magazineSize, reserveAmmo: WEAPON_CONFIGS.sniper.maxReserveAmmo },
       };
+      this.pendingWeaponSwitch = null;
       this.currentWeapon = 'rifle';
       this.weaponModel.setWeapon('rifle');
       this.ammo = this.weaponAmmoMap.rifle.ammo;
@@ -416,24 +420,38 @@ export class ArenaEngine {
         }
 
         // Authoritative weapon and ammunition state sync
-        if (
-          typeof player.currentWeapon === 'string' &&
-          player.currentWeapon !== this.currentWeapon &&
-          WEAPON_CONFIGS[player.currentWeapon as WeaponId]
-        ) {
-          this.currentWeapon = player.currentWeapon as WeaponId;
-          this.weaponModel.setWeapon(this.currentWeapon);
-          this.maxAmmo = WEAPON_CONFIGS[this.currentWeapon].magazineSize;
-          this.callbacks.onWeaponChange?.(this.currentWeapon);
+        const serverWeapon = player.currentWeapon as WeaponId;
+        const hasValidServerWeapon = typeof serverWeapon === 'string' && !!WEAPON_CONFIGS[serverWeapon];
+        if (this.pendingWeaponSwitch) {
+          if (serverWeapon === this.pendingWeaponSwitch.weaponId || performance.now() - this.pendingWeaponSwitch.timestamp > 750) {
+            this.pendingWeaponSwitch = null;
+          }
         }
 
-        if (typeof player.ammo === 'number' && !this.isReloading && player.ammo !== this.ammo) {
+        if (!this.pendingWeaponSwitch && hasValidServerWeapon && serverWeapon !== this.currentWeapon) {
+          this.currentWeapon = serverWeapon;
+          this.weaponModel.setWeapon(this.currentWeapon);
+          this.maxAmmo = WEAPON_CONFIGS[this.currentWeapon].magazineSize;
+          if (typeof player.ammo === 'number') {
+            this.ammo = player.ammo;
+            this.weaponAmmoMap[this.currentWeapon].ammo = this.ammo;
+          }
+          if (typeof player.reserveAmmo === 'number') {
+            this.reserveAmmo = player.reserveAmmo;
+            this.weaponAmmoMap[this.currentWeapon].reserveAmmo = this.reserveAmmo;
+          }
+          this.callbacks.onWeaponChange?.(this.currentWeapon);
+          this.callbacks.onAmmoChange?.(this.ammo, this.maxAmmo);
+          this.callbacks.onReserveAmmoChange?.(this.reserveAmmo);
+        }
+
+        if (!this.pendingWeaponSwitch && typeof player.ammo === 'number' && !this.isReloading && player.ammo !== this.ammo) {
           this.ammo = player.ammo;
           this.weaponAmmoMap[this.currentWeapon].ammo = this.ammo;
           this.callbacks.onAmmoChange?.(this.ammo, this.maxAmmo);
         }
 
-        if (typeof player.reserveAmmo === 'number' && player.reserveAmmo !== this.reserveAmmo) {
+        if (!this.pendingWeaponSwitch && typeof player.reserveAmmo === 'number' && player.reserveAmmo !== this.reserveAmmo) {
           this.reserveAmmo = player.reserveAmmo;
           this.weaponAmmoMap[this.currentWeapon].reserveAmmo = this.reserveAmmo;
           this.callbacks.onReserveAmmoChange?.(this.reserveAmmo);
@@ -537,7 +555,9 @@ export class ArenaEngine {
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (this.isDisposed) return;
+    if (this.isDisposed || this.isPaused) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     // Number keys 1, 2, 3, 4 for weapon selection
     if (e.code === 'Digit1' || e.code === 'Numpad1') {
@@ -575,6 +595,17 @@ export class ArenaEngine {
     this.fpsController.handleKeyUp(e.code);
   };
 
+  public setPaused(paused: boolean) {
+    this.isPaused = paused;
+    if (paused) {
+      this.stopAutoFire();
+      this.isTriggerHeld = false;
+      this.singleFiredThisPress = false;
+      this.setAiming(false);
+      this.fpsController.resetInput();
+    }
+  }
+
   public switchWeapon(weaponId: WeaponId) {
     if (this.isDisposed || !this.isAlive || this.currentWeapon === weaponId) return;
 
@@ -592,6 +623,7 @@ export class ArenaEngine {
     this.setAiming(false);
 
     this.currentWeapon = weaponId;
+    this.pendingWeaponSwitch = { weaponId, timestamp: performance.now() };
     this.weaponModel.setWeapon(weaponId);
 
     const cfg = WEAPON_CONFIGS[weaponId];
@@ -800,11 +832,9 @@ export class ArenaEngine {
     this.weaponAmmoMap[this.currentWeapon].ammo = this.ammo;
     this.callbacks.onAmmoChange?.(this.ammo, this.maxAmmo);
 
+    const shouldAutoReload = this.ammo === 0 && this.reserveAmmo > 0;
     if (this.ammo === 0) {
       this.stopAutoFire();
-      if (this.reserveAmmo > 0) {
-        this.reloadWeapon();
-      }
     }
 
     // Audio & Viewmodel / Camera Recoil
@@ -820,7 +850,7 @@ export class ArenaEngine {
 
     // Check hit against remote players using full body hitbox mesh
     let hitSessionId: string | undefined = undefined;
-    let hitDistance: number = GAME_CONSTANTS.MAX_RANGE;
+    let hitDistance: number = config.range || GAME_CONSTANTS.MAX_RANGE;
     let hitPoint = origin.clone().addScaledVector(direction, hitDistance);
 
     // Test ray against remote players
@@ -915,6 +945,10 @@ export class ArenaEngine {
       weaponId: this.currentWeapon,
       isMelee: false,
     });
+
+    if (shouldAutoReload) {
+      this.reloadWeapon();
+    }
   }
 
   public cancelReload() {
@@ -922,7 +956,10 @@ export class ArenaEngine {
       clearTimeout(this.reloadTimeoutId);
       this.reloadTimeoutId = null;
     }
-    this.isReloading = false;
+    if (this.isReloading) {
+      this.isReloading = false;
+      this.callbacks.onReloadChange?.(false);
+    }
   }
 
   public reloadWeapon() {
@@ -930,6 +967,7 @@ export class ArenaEngine {
     if (this.ammo >= this.maxAmmo || this.isReloading || !this.isAlive || this.reserveAmmo <= 0) return;
 
     this.isReloading = true;
+    this.callbacks.onReloadChange?.(true);
     this.stopAutoFire();
     this.setAiming(false);
     this.fpsAudio.playReload();
@@ -952,6 +990,7 @@ export class ArenaEngine {
         this.weaponAmmoMap[this.currentWeapon].ammo = this.ammo;
         this.weaponAmmoMap[this.currentWeapon].reserveAmmo = this.reserveAmmo;
         this.isReloading = false;
+        this.callbacks.onReloadChange?.(false);
         this.callbacks.onAmmoChange?.(this.ammo, this.maxAmmo);
         this.callbacks.onReserveAmmoChange?.(this.reserveAmmo);
 
